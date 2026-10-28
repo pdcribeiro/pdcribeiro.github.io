@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta http-equiv="pragma" content="no-cache" />
+	<meta http-equiv="cache-control" content="no-cache" />
+	<title>Physics</title>
+	<style>
+		body {
+			margin: 0;
+		}
+	</style>
+</head>
+
+<body>
+	<button onclick="s.start()">start</button>
+	<button onclick="s.stop()">stop</button>
+	<button onclick="s.step()">step</button>
+	<button onclick="s.reset()">reset</button>
+	<script src="/third-party/p5/p5.js"></script>
+	<script>
+		const CANVAS_W = 1280
+		const CANVAS_H = 720
+
+		const ANCHOR = { x: CANVAS_W / 4, y: CANVAS_H / 2 }
+
+		const s = getSimulator()
+		// s.start()
+
+		const kDist = Math.min(CANVAS_W, CANVAS_H) / 2.5 / s.L
+
+		function setup() {
+			createCanvas(CANVAS_W, CANVAS_H)
+		}
+
+		let formatMultiLine = (str) => str.trim().split('\n').map(s => s.trim()).join('\n')
+
+		function draw() {
+			// background(240)
+			fill(255)
+			strokeWeight(1)
+			rect(0, 0, CANVAS_W / 2, CANVAS_H)
+
+			fill(0)
+			strokeWeight(3)
+			let endPointPos = [
+				ANCHOR.x + s.L * Math.sin(s.angPos) * kDist,
+				ANCHOR.y + s.L * Math.cos(s.angPos) * kDist,
+			]
+			line(ANCHOR.x, ANCHOR.y, ...endPointPos)
+			circle(ANCHOR.x, ANCHOR.y, 5)
+
+			text(formatMultiLine(`
+				time: ${s.t} s
+				angAcc: ${s.angAcc} rad/s^2 (prev: ${s.prevAngAcc})
+				angVel: ${s.angVel} rad/s (prev: ${s.prevAngVel})
+				angPos: ${s.angPos} rad (prev: ${s.prevAngPos})
+			`), 10, 20)
+
+			// TODO plot stuff
+		}
+
+		function getSimulator() {
+			const L = 1.8
+			const g = 9.81
+
+			const INIT_ANG_POS = Math.PI / 2
+			const INIT_ANG_VEL = 0
+
+			const dt = 0.01 // seconds
+
+			let getAngAcc = (angPos) => - 3 * g * Math.sin(angPos) / (2 * L)
+
+			let s = {
+				L,
+			}
+			s.reset = () => {
+				s.stop()
+				s.angPos = INIT_ANG_POS
+				s.angVel = INIT_ANG_VEL
+				s.angAcc = getAngAcc(s.angPos)
+				s.t = 0
+			}
+			s.step = () => {
+				s.prevAngAcc = s.angAcc
+				s.prevAngVel = s.angVel
+				s.prevAngPos = s.angPos
+
+				s.angAcc = getAngAcc(s.angPos)
+				s.angVel = s.angVel + s.angAcc * dt
+				s.angPos = s.angPos + s.angVel * dt
+				s.t += dt
+			}
+
+			let interval
+			s.start = () => interval = setInterval(s.step, dt * 1000)
+			s.stop = () => clearInterval(interval)
+
+			s.reset()
+			return s
+		}
+	</script>
+</body>
+
+</html>
