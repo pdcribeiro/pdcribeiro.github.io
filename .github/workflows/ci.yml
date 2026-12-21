@@ -1,0 +1,37 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Deterministic gates: quality (repo test script) + secret scan. Advisory agent runs live elsewhere.
+# Gate discipline: deterministic checks (lint, typecheck, tests, secret scan)
+# decide mergeability; agent findings are advisory only.
+jobs:
+  quality:
+    runs-on: [self-hosted, rpi]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Quality (npm test if the repo defines a test script)
+        run: |
+          if [ -f package.json ] && node -e "process.exit(JSON.parse(require('fs').readFileSync('package.json','utf8')).scripts?.test ? 0 : 1)" 2>/dev/null; then
+            npm install --no-audit --no-fund
+            npm test
+          else
+            echo "no package.json test script — wire real lint/typecheck/test commands here"
+          fi
+
+  secret-scan:
+    runs-on: [self-hosted, rpi]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (plain git, full history for scanning)
+        run: |
+          find "$PWD" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+          git init -q .
+          git remote add origin "git@github.com:${{ github.repository }}.git"
+          git fetch -q origin
+          git checkout -q FETCH_HEAD
+      - name: secret-scan (preinstalled gitleaks binary)
+        run: gitleaks detect --redact -v --no-banner

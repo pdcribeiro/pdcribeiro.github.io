@@ -1,0 +1,44 @@
+name: pi closeout
+on:
+  pull_request:
+    types: [closed]
+  # Post-merge housekeeping: no human gate beyond the merge itself.
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  closeout:
+    if: github.event.pull_request.merged == true
+    runs-on: [self-hosted, rpi]
+    steps:
+      - name: Close out (issue summary + label, delete head branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # only same-repo heads (never delete fork branches)
+          HEAD_REPO="${{ github.event.pull_request.head.repo.full_name }}"
+          if [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "fork PR — skipping branch deletion"; BRANCH=""
+          fi
+
+          ISSUE=$(printf '%s' "${{ github.event.pull_request.body }}" | \
+            grep -oE "#[0-9]+" | head -1 | tr -d '#' || true)
+
+          if [ -n "$ISSUE" ]; then
+            gh label create delivered -R "$REPO" --color 0E8A16 --force >/dev/null 2>&1 || true
+            gh issue edit "$ISSUE" -R "$REPO" --add-label delivered >/dev/null 2>&1 || true
+            gh issue comment "$ISSUE" -R "$REPO" --body "✅ Delivered via PR #$PR (**$TITLE**), merged at \`${SHA:0:8}\`." >/dev/null 2>&1 || true
+          fi
+
+          if [ -n "$BRANCH" ]; then
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH" >/dev/null 2>&1 \
+              && echo "branch $BRANCH deleted" || echo "branch $BRANCH not deletable (kept)"
+          fi

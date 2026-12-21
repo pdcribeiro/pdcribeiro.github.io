@@ -1,0 +1,69 @@
+name: pi adversarial review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: pi-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: [self-hosted, rpi]
+    # Advisory only: this agent proposes findings, never approves or merges.
+    # Branch protection decides mergeability (see README).
+    steps:
+      - name: Checkout base+head (plain git)
+        run: |
+          find "$PWD" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+          git clone -q "git@github.com:${{ github.repository }}.git" .
+          git fetch -q origin "refs/pull/${{ github.event.pull_request.number }}/head" || python3 -c 'print("no pr ref")'
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Adversarial review (read-only tools)
+        # pi host-local auth; no GitHub secrets needed on self-hosted runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BASE_SHA=${{ github.event.pull_request.base.sha }}
+          HEAD_SHA=$(git rev-parse HEAD)
+
+          cat > /tmp/review-prompt.md <<'EOF'
+          You are an adversarial reviewer. Try to FALSIFY confidence in the diff
+          below. Do not rewrite code. Read the spec in specs/ for intent first.
+          Cover: correctness, security, spec-conformance, missing tests.
+          Output format: markdown list "-- <severity>: <file>: <finding>".
+          If nothing found, output exactly: NO FINDINGS
+          EOF
+
+          DIFF=$(git diff "$BASE_SHA"..."$HEAD_SHA" | head -c 60000)
+          SPEC=$(cat specs/*.intent.md 2>/dev/null | head -c 20000)
+
+          pi --tools read,grep,find,ls --print "$(cat /tmp/review-prompt.md)
+
+          --- SPEC CONTEXT ---
+          $SPEC
+
+          --- DIFF ($BASE_SHA..$HEAD_SHA) ---
+          $DIFF" > /tmp/review.md
+
+          if [ "$(cat /tmp/review.md)" != "NO FINDINGS" ]; then
+            gh pr comment ${{ github.event.pull_request.number }} \
+              --body "$(printf '%s' "$(cat /tmp/review.md)")"
+            # Escalation decision: typed clef call — exit 0 = escalate (label PR),
+            # 1 = standard handling, 3 = API unavailable -> standard handling.
+            # noul probability lands on stderr (= the run log) for postmortems.
+            if cat /tmp/review.md | timeout 120 decide '{"escalate":{"type":"noul","instructions":"True if these code-review findings mean a human must personally verify the change before merge: money paths, auth/authorization, data loss or migration, production behavior, security-sensitive code, or uncertain severity. False if findings are minor or purely mechanical.","criteria":{"true":"escalate to careful human review","false":"standard comment-only handling is enough"}}}' --yes escalate 2>&1 | tail -1; then
+              gh label create needs-human-review -R "${{ github.repository }}" --color E99695 --force || true
+              gh pr edit ${{ github.event.pull_request.number }} --add-label needs-human-review -R "${{ github.repository }}" || true
+            else
+              gh pr edit ${{ github.event.pull_request.number }} --remove-label needs-human-review -R "${{ github.repository }}" >/dev/null 2>&1 || true
+            fi
+          fi

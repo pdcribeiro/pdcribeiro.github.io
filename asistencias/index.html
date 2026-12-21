@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff">
+  <title>Asistencias</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font: 16px system-ui, sans-serif;
+      color: #181818;
+    }
+
+    main {
+      width: min(100% - 32px, 560px);
+      margin: 0 auto;
+      padding: 28px 0;
+    }
+
+    h1 {
+      margin: 0 0 28px;
+      font-size: 1.4rem;
+    }
+
+    h2 {
+      margin: 0 0 16px;
+      font-size: 1.1rem;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    input,
+    select,
+    button {
+      font: inherit;
+    }
+
+    input,
+    select {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px;
+      border: 1px solid #bbb;
+      border-radius: 6px;
+      background: white;
+      color: inherit;
+    }
+
+    button {
+      min-height: 46px;
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 6px;
+      background: #181818;
+      color: white;
+      font-weight: 600;
+    }
+
+    form button,
+    #start,
+    #save {
+      width: 100%;
+      margin-top: 12px;
+    }
+
+    .student {
+      padding: 14px 0;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .student-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .student-name {
+      font-weight: 550;
+    }
+
+    .group {
+      display: flex;
+    }
+
+    .group button {
+      min-height: 38px;
+      padding: 6px 10px;
+      border: 1px solid #bbb;
+      border-radius: 0;
+      background: white;
+      color: #181818;
+      font-size: .85rem;
+      font-weight: 400;
+    }
+
+    .group button:first-child {
+      border-radius: 6px 0 0 6px;
+    }
+
+    .group button:last-child {
+      border-radius: 0 6px 6px 0;
+    }
+
+    .group button[aria-pressed="true"] {
+      background: #181818;
+      color: white;
+      border-color: #181818;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Asistencias</h1>
+    <section id="setup">
+      <!-- TODO: auth -->
+      <input id="url" type="url" inputmode="url" autocomplete="url"
+        placeholder="https://docs.google.com/spreadsheets/d/…">
+      <select id="discipline" disabled>
+        <option selected disabled>Elige la disciplina</option>
+      </select>
+    </section>
+    <section id="attendance" hidden>
+      <h2></h2>
+    </section>
+  </main>
+  <script>
+    let MOCK_DATA = {
+      disciplines: ['cuerda', 'straps'],
+      students: ['Amira Hassan', 'Ben Carter', 'Chloe Nguyen', 'Diego Silva', 'Fatima Ali'],
+    }
+
+    let urlInput = document.querySelector('section#setup input#url')
+    let disciplineSelect = document.querySelector('section#setup select#discipline')
+
+    // load()
+
+    async function load() {
+      try {
+        let params = new URLSearchParams(location.search)
+
+        let url = params.get('url')
+        if (!url) { setScreen('url'); return }
+
+        urlInput.value = url;
+        await loadDisciplines(url)
+
+        let discipline = params.get('discipline')
+        if (!discipline) { setScreen('discipline'); return }
+
+        disciplineSelect.value = discipline
+        await loadAttendance(url, discipline)
+        setScreen('attendance')
+      } catch (e) {
+        alert(e)
+      }
+    }
+
+    function setScreen(name) {
+      document.querySelectorAll('section').forEach(n => n.hidden = true);
+      let screen = document.querySelector(`section#${name}`)
+      if (!screen)
+        throw new Error('screen not found')
+      screen.hidden = false
+    }
+
+    async function loadDisciplines(url) {
+      MOCK_DATA.disciplines.forEach(name => disciplineSelect.add(new Option(name, name)))
+    }
+
+    async function loadAttendance(url, discipline) {
+      // MOCK_DATA.students.forEach(name => )
+    }
+
+    urlInput.addEventListener('input', () => {
+      let url = urlInput.value.trim()
+      if (!url || !url.startsWith('https://')) return
+
+      let params = new URLSearchParams(location.search)
+      params.set('url', url);
+      params.delete('discipline');
+      history.replaceState(null, '', `${location.pathname}?${params}`);
+
+      setScreen('discipline')
+    })
+
+    disciplineSelect.addEventListener('change', () => {
+      let discipline = disciplineSelect.value
+      if (discipline) return
+
+      params.set('sheet', sheetUrl.value.trim());
+      params.set('discipline', discipline.value);
+      history.replaceState(null, '', `${location.pathname}?${params}`);
+      document.querySelector('#disciplineScreen').hidden = true;
+      loadAttendance(discipline.value);
+    })
+
+
+    // const statuses = ['asistencia', 'retraso', 'falta'];
+
+
+    // const savedDiscipline = params.get('discipline');
+    // if (disciplines[savedDiscipline]) {
+    //   discipline.value = savedDiscipline;
+    //   document.querySelector('#start').disabled = false;
+    // }
+
+    // document.querySelector('#start').addEventListener('click', () => {
+    //   if (!validSheetUrl(sheetUrl.value.trim()) || !disciplines[discipline.value]) return;
+    //   params.set('sheet', sheetUrl.value.trim());
+    //   params.set('discipline', discipline.value);
+    //   history.replaceState(null, '', `${location.pathname}?${params}`);
+    //   document.querySelector('#disciplineScreen').hidden = true;
+    //   showAttendance(discipline.value);
+    // });
+    // function showAttendance(name) {
+    //   document.querySelector('#attendanceScreen').hidden = false;
+    //   document.querySelector('#classTitle').textContent = name;
+    //   const list = document.querySelector('#students');
+    //   list.replaceChildren();
+    //   const students = MOCK_DATA.students
+    //   students.forEach(name => {
+    //     const row = document.createElement('div');
+    //     row.className = 'student';
+    //     const line = document.createElement('div');
+    //     line.className = 'student-line';
+    //     const studentName = document.createElement('span');
+    //     studentName.className = 'student-name';
+    //     studentName.textContent = name;
+    //     const group = document.createElement('div');
+    //     group.className = 'group';
+    //     group.setAttribute('role', 'group');
+    //     group.setAttribute('aria-label', name);
+    //     statuses.forEach((status, index) => {
+    //       const button = document.createElement('button');
+    //       button.type = 'button';
+    //       button.textContent = status;
+    //       button.setAttribute('aria-pressed', String(index === 0));
+    //       button.addEventListener('click', () => group.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button))));
+    //       group.append(button);
+    //     });
+    //     line.append(studentName, group);
+    //     row.append(line);
+    //     list.append(row);
+    //   });
+    // }
+    // document.querySelector('#save').addEventListener('click', () => {
+    //   document.querySelector('#sheetLink').href = sheetUrl.value.trim();
+    //   document.querySelector('#success').hidden = false;
+    // });
+  </script>
+</body>
+
+</html>

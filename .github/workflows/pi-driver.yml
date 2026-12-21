@@ -1,0 +1,106 @@
+name: pi pipeline driver
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: pi-driver-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    # Decides whether this interaction is addressed to the agent.
+    # Deterministic paths: @pi mention, /pipeline, pipeline/approved labels.
+    # Fallback: LLM-as-judge on natural-language comments (fail-closed).
+    # Loop safety: comments by the agent itself (github-actions[bot]) never trigger.
+    runs-on: [self-hosted, rpi]
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ACTOR="${{ github.event.comment.user.login || github.event.sender.login }}"
+          if [ "$ACTOR" = "github-actions[bot]" ]; then echo run=false >> "$GITHUB_OUTPUT"; exit 0; fi
+
+          BODY="${{ github.event.comment.body || github.event.issue.body }}"
+          LABEL="${{ github.event.label.name }}"
+
+          if [[ "$BODY" == *@pi* || "$BODY" == */pipeline* ]] \
+             || [[ "$LABEL" == pipeline* || "$LABEL" == approved* ]]; then
+            echo run=true >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          # No explicit ask -> judge: typed decision via SystemOne (clef) on the
+          # runner host (~/.local/bin/decide; ollama key resolved host-side, no secrets).
+          # Exit 0 = ACT, 1 = IGNORE, 3 = API failure -> fail-closed IGNORE + warning.
+          if printf '%s' "$BODY" | head -c 2000 | decide '{"act":{"type":"noul","instructions":"True if the text addresses the agent: asks it to build/fix/plan/answer, or approves/confirms/answers its own proposal, spec, or plan (e.g. approved, lgtm, yes proceed), letting it continue. False only for pure social chat or instructions to other bots.","criteria":{"true":"asks the agent to act","false":"pure discussion, no action requested"}}}' --yes act 2>/tmp/decide-warn; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          else
+            [ "$(tail -c 2000 /tmp/decide-warn | head -c 2000 | grep -c 'exit\|failed\|error' || true)" -gt 0 ] && echo "::warning::judge unavailable, fail-closed IGNORE" || true
+            echo run=false >> "$GITHUB_OUTPUT"
+          fi
+
+  drive:
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
+    runs-on: [self-hosted, rpi]
+    steps:
+      - name: Checkout (plain git — driver needs push rights)
+        run: |
+          find "$PWD" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+          git clone -q "git@github.com:${{ github.repository }}.git" .
+      - name: Run driver (one state-machine step)
+        # pi is globally installed on this runner host (~/.local/bin, PATH set in
+        # the runner user-service) and uses the host's local auth — no secrets.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          cat > /tmp/driver-prompt.md <<'EOF'
+          You are the CI delivery-pipeline driver, one long-lived session per issue.
+          You are for issue #$ISSUE in $REPO. Prior turns in THIS session may contain
+          earlier discussion, decisions, or build steps — build on them; never re-ask
+          what was already answered. Obey AGENTS.md and specs/_template.intent.md.
+          Work on branch
+          "feat/issue-$ISSUE" (create from main if missing; push as you go).
+
+          Resolve state from repo/issue, then run exactly ONE step:
+
+          1. specs/issue-$ISSUE.intent.md missing -> fetch the issue body/comments
+             (gh issue view), interview via ONE comment on the issue listing your
+             questions, add label "awaiting:spec-approval", commit nothing yet.
+             Then STOP. (Gate 1 = human comments "spec approved" or adds label
+             "approved:spec" -> this workflow re-runs.)
+          2. Spec exists, no marker "<!-- approved:" -> if issue has label
+             "approved:spec" or last approval comment: append the marker, write the
+             file-level plan into the spec, commit + push (REQUIRED — the spec and
+             plan must exist on disk on main, never only in this session or the
+             issue thread; a spec that exists only in chat counts as missing), add
+             label awaiting:plan-approval, comment the plan, STOP.
+             (Gate 2 = label approved:plan.)
+             If specs/issue-$ISSUE.intent.md is missing but approval is present:
+             reconstruct it fully from this session's interview + the issue, commit
+             it as above, then proceed with the plan
+          3. Spec approved+plan approved -> WRITE FAILING TESTS from every
+             Given/When/Then criterion, then implement criterion-by-criterion until
+             green locally, commit + push. Open PR to main linking the issue,
+             remove awaiting:* labels, comment on the issue. STOP.
+             (Gate 3 = human merges on green CI; pi-review + ci.yml are advisory.)
+          4. PR open + red CI or unaddressed review comments on it -> fix, push,
+             report on the issue, STOP. Never merge; never edit .github/ or lockfiles.
+
+          Rules: no secrets in diffs; <=300-line PRs (split issues instead);
+          if a test must change to make code pass, stop and say why in a comment.
+          EOF
+
+          pi --session-dir "$HOME/.agents/pipeline-sessions" --session-id "pi-issue-$ISSUE" --print "$(cat /tmp/driver-prompt.md)"
