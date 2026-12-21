@@ -7,8 +7,8 @@ const TOPICS = [
   {id:"work",        en:"Work",                    de:"Arbeit"},
 ];
 const ACTIONS = [
-  {id:"ask-someone", en:"Ask someone else",  de:"Frag jemanden",      d_en:"Draw the next question. You choose who answers it.",              d_de:"Ziehe die nächste Frage. Du bestimmst, wer sie beantwortet."},
-  {id:"everyone",    en:"Everyone answers",   de:"Alle antworten",      d_en:"Draw the next question. Everyone answers it, one after another.", d_de:"Ziehe die nächste Frage. Alle beantworten sie der Reihe nach."},
+  {id:"ask-someone", en:"Ask someone else",  de:"Frag jemanden",      d_en:"You choose who answers this question.",              d_de:"Du bestimmst, wer diese Frage beantwortet."},
+  {id:"everyone",    en:"Everyone answers",   de:"Alle antworten",      d_en:"Everyone answers this question, one after another.", d_de:"Alle beantworten diese Frage der Reihe nach."},
   {id:"bullshit",    en:"Bullshit",           de:"Bullshit",            d_en:"Answer with a completely made-up, ludicrous story — straight face. Reveal it later.", d_de:"Antworte mit einer völlig erfundenen, absurden Geschichte — mit leerem Gesicht. Decke sie später auf."},
   {id:"guess",       en:"Guess someone's story", de:"Rate die Geschichte", d_en:"Tell what you think another person's answer would be — then hear their real one.", d_de:"Erzähle, was du vermutest, was eine andere Person antworten würde — dann hör ihre echte Antwort."},
 ];
@@ -49,29 +49,27 @@ function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.fl
 function filteredDeck(){ const sel=S.topics.size?S.topics:null; return shuffle(allQ().filter(q=>!sel || q.topics.some(x=>S.topics.has(x)))); }
 function deal(){
   S.deck = filteredDeck();
-  const acts = S.actionsOn ? ACTIONS.filter(a=>S.actionOn[a.id]) : [];
-  const n = S.cards;
   const drawn = [];
-  for(let i=0;i<n;i++){
-    // ~1/4 of slots become an action card when enabled
-    if(acts.length && S.deck.length && Math.random()<0.25){ drawn.push({kind:"action", action:acts[Math.floor(Math.random()*acts.length)]}); }
-    else if(S.deck.length){ drawn.push({kind:"question", q:S.deck.shift(), open:false}); }
-  }
+  for(let i=0;i<S.cards && S.deck.length;i++) drawn.push({kind:"question", q:S.deck.shift(), open:false});
   if(!drawn.length) drawn.push({kind:"question", q:allQ()[0], open:false});
   S.drawn = drawn;
 }
 function startRound(){ S.screen="draw"; S.tleft=undefined; deal(); go(); }
 function puller(){ return S.names.length ? S.names[S.pullerIdx % S.names.length] : null; }
 // picking a card goes straight into the round — no confirmation step (choice is final)
+// action cards are never dealt: they surface as a twist on the picked question, so the draw stays questions only
+const TWIST_CHANCE = 0.25, TWIST_DELAY = 800;
+const DEMO_TWIST_CARD = 1; // demo only: 2nd dealt card always carries the twist so it can be shown reliably; drop after playtests
+let TW = null;
+function clearTwist(){ if(TW){ clearTimeout(TW); TW=null; } }
 function pick(i){
-  const d=S.drawn[i];
-  if(d.kind==="action"){
-    const q = S.deck.length ? S.deck.shift() : allQ()[0];
-    S.qview = { kind:"action", action:d.action, q, who:null };
-  } else {
-    S.qview = { kind:"question", q:d.q, who:null, mode:null };
-  }
+  const acts = S.actionsOn ? ACTIONS.filter(a=>S.actionOn[a.id]) : [];
+  const twist = acts.length && (i===DEMO_TWIST_CARD || Math.random()<TWIST_CHANCE) ? acts[Math.floor(Math.random()*acts.length)] : null;
+  S.qview = { q:S.drawn[i].q, twist, twistShown:false, twistOpen:false, who:null, mode:null };
   S.screen="question"; go();
+  if(twist) TW=setTimeout(()=>{
+    const v=S.qview; v.twistShown="new"; render(); v.twistShown=true; // "new" for one render only: fade plays once, not on every timer re-render
+  }, TWIST_DELAY);
 }
 function answered(){
   stopTimer();
@@ -114,7 +112,7 @@ const L = {
 };
 
 // ===== views =====
-function go(){ stopTimer(); render(); }
+function go(){ stopTimer(); clearTwist(); render(); }
 function render(){
   const app=$("#app");
   if(S.screen==="setup") app.innerHTML = setupView();
@@ -166,10 +164,6 @@ function setupView(){
 }
 function drawView(){
   const cards = S.drawn.map((c,i)=>{
-    if(c.kind==="action"){
-      const a=c.action;
-      return `<button class="card actioncard" onclick="pick(${i})"><span class="badge action">${S.lang==="de"?"Aktionskarte":"Action card"}</span><div class="q">${esc(t(a))}</div><div class="meta"><span>${esc(S.lang==="de"?a.d_de:a.d_en).slice(0,60)}…</span><span class="go">→</span></div></button>`;
-    }
     const q=c.q;
     const badges = (q.own?`<span class="badge own">${S.lang==="de"?"eigene":"own"}</span>`:"") + `<span class="badge">${(ASSIGN[q.assignment]||{})[S.lang]||q.assignment}</span>`;
     const text = (S.lang==="de"?q.text_de:q.text_en);
@@ -184,15 +178,14 @@ function drawView(){
     ${cards}`;
 }
 function qView(){
-  const v=S.qview; const q=v.q;
+  const v=S.qview; const q=v.q; const tw=v.twist;
   const badge = `<span class="badge">${(ASSIGN[q.assignment]||{})[S.lang]||q.assignment}</span>`;
+  const twist = tw && v.twistShown ? `<span class="badge action ${v.twistShown==="new"?"reveal":""}" onclick="S.qview.twistOpen=!S.qview.twistOpen;render()">${esc(t(tw))}</span>` : "";
+  const twistDesc = tw && v.twistOpen ? `<div class="subs"><div class="label">${esc(t(tw))}</div><div style="font-size:15px;color:var(--ink-2)">${esc(S.lang==="de"?tw.d_de:tw.d_en)}</div></div>` : "";
   const subs = q.sub_questions.length?`<div class="subs"><div class="label">${L.subq[S.lang]}</div><ul class="subq" style="font-size:15px">${q.sub_questions.map(s=>`<li>${esc(s)}</li>`).join("")}</ul></div>`:"";
-  const flow = v.kind==="action" ? `<div class="card actioncard actionflow"><span class="badge action">${esc(t(v.action))}</span>
-      <div class="q">${esc(S.lang==="de"?v.action.d_de:v.action.d_en)}</div></div>` : "";
   return `${topbar(`<button class="iconbtn" onclick="stopGame()" aria-label="end">✕</button>`)}
   ${S.timer?`<div class="timer ${S.tleft<=10?"warn":""} ${T?"":"paused"}" onclick="startTimer()"><span class="dot"></span>${fmt(S.tleft)}</div>`:""}
-  <div class="qcard ${v.kind==="action"?"actioncard":""}"><div class="badges">${badge}</div><div class="q">${esc(S.lang==="de"?q.text_de:q.text_en)}</div>${subs}</div>
-  ${flow}
+  <div class="qcard ${tw && v.twistShown?"actioncard":""}"><div class="badges">${badge}${twist}</div><div class="q">${esc(S.lang==="de"?q.text_de:q.text_en)}</div>${subs}${twistDesc}</div>
   <div class="footer"><button class="cta" onclick="answered()">${L.next[S.lang]} →</button></div>`;
 }
 function addView(){
@@ -225,7 +218,7 @@ function setCards(n){ S.cards=n; render(); }
 function togTopic(id){ S.topics.has(id)?S.topics.delete(id):S.topics.add(id); render(); }
 function togAct(id){ S.actionOn[id] = S.actionOn[id]?0:1; render(); }
 function togActions(){ S.actionsOn=!S.actionsOn; render(); }
-function stopGame(){ stopTimer(); S.screen="setup"; S.setupFull=false; render(); }
+function stopGame(){ stopTimer(); clearTwist(); S.screen="setup"; S.setupFull=false; render(); }
 function saveQ(){
   const inp = document.getElementById("nq");
   const topics=[...document.querySelectorAll("[id^=tp_]")].filter(b=>b.classList.contains("on")).map(b=>b.id.replace("tp_",""));

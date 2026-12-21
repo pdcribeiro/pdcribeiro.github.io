@@ -89,12 +89,10 @@
   .badge { display:inline-block; font-size:11px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-2); background:var(--bg); border:1px solid var(--line); padding:3px 8px; border-radius:6px; margin-right:6px; }
   .badge.own { color:var(--sage-ink); background:var(--sage); border-color:#d8e0d4; }
   .badge.action { color:#fff; background:var(--accent); border-color:var(--accent); }
+  .badge.reveal { animation:fade .15s; }
   .card .q { font-size:18px; font-weight:600; line-height:1.35; margin-top:12px; letter-spacing:-.005em; }
   .card .meta { display:flex; justify-content:space-between; align-items:center; margin-top:14px; color:var(--muted); font-size:13px; }
   .card .meta .go { color:var(--accent); font-weight:600; }
-  .card.actioncard { background:var(--accent-soft); border-color:#ecd6cd; }
-  .card.actioncard .q { color:var(--accent); }
-  .actionflow { margin-top:14px; }
 
   /* question view */
   .timer { display:inline-flex; align-self:center; align-items:center; gap:8px; background:var(--ink); color:#fff; border-radius:999px; padding:7px 14px 7px 10px; margin-bottom:14px; font-size:14px; font-variant-numeric:tabular-nums; font-weight:600; box-shadow:var(--shadow); }
@@ -109,7 +107,6 @@
   .qcard .subs .label { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
   .qcard .subs li { font-size:15px; color:var(--ink-2); margin:8px 0 0 16px; }
   .qcard.actioncard { background:var(--accent-soft); border-color:#ecd6cd; }
-  .qcard.actioncard .q { font-size:20px; color:var(--accent); }
   .choice { display:flex; gap:10px; margin-top:16px; }
   .choice button { flex:1; text-align:center; padding:14px; border-radius:14px; font-weight:600; font-size:16px; background:var(--surface); border:1px solid var(--line); }
   .choice button:active { border-color:var(--ink); }

@@ -9,6 +9,7 @@ App version of the "Deep Talk" question card game (~100 plays of the physical ga
 - Scope: **core + action cards** (Ask someone else, Everyone answers, Bullshit, Guess someone's story) — **no drinking mode**
 - Ratings: **skip** (revisit after playtests)
 - Anti-redraw: **pick ends the round** — the undealt N−1 cards are discarded, no redraw
+- Action cards: **twist on the picked question** — never dealt; revealed shortly after the pick (mobile equivalent of the physical "draw a replacement" rule, without the extra draw)
 
 **Product philosophy (from rule set, German original needs translation):** honesty is the key rule; no right/wrong answers; you cannot win; the goal is conversations that make people feel not alone with their experiences.
 
@@ -29,18 +30,17 @@ App version of the "Deep Talk" question card game (~100 plays of the physical ga
 8. **Question display** — all dealt questions visible at once as text (no card-flip friction). Long questions: short core-question preview first; tap to open full question + its 3–5 sub-questions. In 1-card mode show full detail immediately.
 9. **Assignment types** (data axis, every question has exactly one): *Tell us*, *Story time*, *Topic card*, *Sentence completion*. Shown as a small badge on the card; topic cards open their sub-questions.
 10. **Add your own question** — quick add form (question text, topic, assignment). Only local, no community features.
-11. **Action cards** (togglable at setup; drawn among the dealt cards, shown as cards in the draw):
-    - *Ask someone else* — pull the next question(s); the puller assigns it to a person of their choice.
-    - *Everyone answers* — the whole round answers (optionally vote to pass, >50% required).
+11. **Action cards** (togglable at setup) — never dealt as cards. On ~1/4 of picks a random enabled action lands as a **twist** on the picked question: the question opens normally, then an accent badge fades in next to the assignment badge and the card takes the accent tint. Tap the badge for its explanation.
+    - *Ask someone else* — the puller assigns this question to a person of their choice.
+    - *Everyone answers* — everyone answers this question in turn (optionally vote to pass, >50% required).
     - *Bullshit* — answer with a made-up, ludicrous story with a straight face.
     - *Guess someone's story* — the puller guesses what another player would answer.
-    - Tap an action card in play to show its explanation.
 
 ## Out of scope for v1 (parked)
 
 - **Drinking mode** — parked: unresolved ethical concern in the brief.
 - **Gender-only cards** (only men/women answer) — parked: author notes they'd get backlash, dated.
-- **Bullshit mode as a game-wide switch** — parked; Bullshit exists in v1 as an action card only.
+- **Bullshit mode as a game-wide switch** — parked; Bullshit exists in v1 as an action twist only.
 - **Quality ratings** — (decision below). Parked by default: tentative idea even from the author.
 - **Community version** (submissions, admin approval, credits) — v2.
 - **Library/browse mode** (use app without playing) — v2; cheap to add once bank exists.
@@ -52,8 +52,8 @@ App version of the "Deep Talk" question card game (~100 plays of the physical ga
 ## Screens (v1)
 
 1. **Setup:** two levels — first screen = 4 buttons (2 / 3–4 / 5+ / custom); group-size tap = instant start with defaults. "Custom" opens options for people who want control: topics (multi-select), language, card count, timer, action cards (master on/off toggle, visually distinct from individual card toggles). No group size and no names inside custom — group size lives only on the first screen.
-2. **Draw:** all dealt items as text rows/cards + assignment badge; action cards appear among them; tap a card → straight into the question view (no confirmation; choice is final — no redraw).
-3. **Question view:** puller answer / name+pick person (or Everyone/Bullshit/Guess flow if that card was picked); names come from a free-text picker when someone is asked; timer chip in party mode; sub-questions listed on topic cards; "Answered" → back to Draw. No scores, no history in v1.
+2. **Draw:** all dealt questions as text rows/cards + assignment badge; tap a card → straight into the question view (no confirmation; choice is final — no redraw).
+3. **Question view:** puller answer / name+pick person; a twist (if any) appears as a second badge after a moment — tap it for the explanation; names come from a free-text picker when someone is asked; timer chip in party mode; sub-questions listed on topic cards; "Answered" → back to Draw. No scores, no history in v1.
 4. **Add question** (from setup menu): text, topics, assignment → saved locally, immediately playable.
 
 ## Data model
@@ -78,4 +78,5 @@ App version of the "Deep Talk" question card game (~100 plays of the physical ga
 - [x] v1 scope → core + action cards, no drinking
 - [x] Ratings → skip
 - [x] Anti-redraw → pick ends the round
+- [x] Action cards → twist revealed after the pick (not dealt)
 - [ ] Open asset: question Excel file not yet in repo; rule-set translation

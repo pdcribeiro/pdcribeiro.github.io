@@ -61,9 +61,6 @@ Custom setup (opened by "custom") — no group size, no names here:
 │ A time you were completely   │
 │ wrong about someone.         │
 │                              │
-│ ▹ ACTION CARD                │  ← among the dealt cards
-│ Everyone answers             │     if toggled on
-│                              │
 │  (others are discarded after │
 │   the tap — no redraw)       │
 └──────────────────────────────┘
@@ -72,8 +69,8 @@ Custom setup (opened by "custom") — no group size, no names here:
 ## 3 — Question view
 ```
 ┌──────────────────────────────┐
-│ TELL US · Personality        │
-│ What's the best compliment   │
+│ TELL US · [EVERYONE ANSWERS] │  ← twist badge (accent) fades in
+│ What's the best compliment   │     ~1s after the pick; tap = explanation
 │ you've ever received?        │
 │                              │
 │ ┌──────────┐ ┌────────────┐ │
@@ -88,8 +85,8 @@ Custom setup (opened by "custom") — no group size, no names here:
 │       [ ✓ Answered  ]        │   ← next puller, new deal
 └──────────────────────────────┘
 ```
-Action-card rounds reuse this view with the effect as instruction:
-- *Ask someone else*: extra question, puller assigns to a person.
+Action cards are never dealt — they surface as a **twist** on the picked question (25% of rounds when toggled on; the question card gets the accent tint):
+- *Ask someone else*: puller assigns this question to a person.
 - *Everyone answers*: everyone answers in turn.
 - *Bullshit*: made-up ludicrous story, straight face.
 - *Guess someone's story*: puller guesses a person's answer.
