@@ -1,0 +1,18 @@
+{
+  "port": 8765,
+  "videoRoot": "/path/to/videos",
+  "noteRoot": "/path/to/vault/IG",
+  "model": "qwen2.5:3b",
+  "cookiesFromBrowser": "firefox",
+  "prompt": "Filename: 3-6 lowercase snake_case words naming the topic, no dates, no handle. Relevant: only practical instructions, ingredients, quantities, names of people or places mentioned. Skip hashtags, emojis, calls to follow, music credits.",
+  "users": {
+    "somehandle": {
+      "name": "Some Person"
+    },
+    "otherhandle": {
+      "name": "Other Person",
+      "prompt": "Filename: start with the dish name. Relevant: ingredients and steps only.",
+      "template": "recipes"
+    }
+  }
+}
