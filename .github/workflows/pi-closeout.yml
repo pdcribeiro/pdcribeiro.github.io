@@ -16,7 +16,6 @@ jobs:
     steps:
       - name: Close out (issue summary + label, delete head branch)
         env:
-          GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           TITLE: ${{ github.event.pull_request.title }}
@@ -35,7 +34,7 @@ jobs:
           if [ -n "$ISSUE" ]; then
             gh label create delivered -R "$REPO" --color 0E8A16 --force >/dev/null 2>&1 || true
             gh issue edit "$ISSUE" -R "$REPO" --add-label delivered >/dev/null 2>&1 || true
-            gh issue comment "$ISSUE" -R "$REPO" --body "✅ Delivered via PR #$PR (**$TITLE**), merged at \`${SHA:0:8}\`." >/dev/null 2>&1 || true
+            gh issue comment "$ISSUE" -R "$REPO" --body "✅ Delivered via PR #$PR (**$TITLE**), merged at \`${SHA:0:8}\`. <!-- pi-driver -->" >/dev/null 2>&1 || true
           fi
 
           if [ -n "$BRANCH" ]; then

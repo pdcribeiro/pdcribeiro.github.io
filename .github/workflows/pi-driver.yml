@@ -19,20 +19,26 @@ jobs:
     # Decides whether this interaction is addressed to the agent.
     # Deterministic paths: @pi mention, /pipeline, pipeline/approved labels.
     # Fallback: LLM-as-judge on natural-language comments (fail-closed).
-    # Loop safety: comments by the agent itself (github-actions[bot]) never trigger.
+    # Loop safety: no GH_TOKEN — the driver posts as the runner host's identity
+    # (repo owner), so instead its comments carry the "<!-- pi-driver -->"
+    # marker (driver prompt rule) and its labels (awaiting:*, ...) never match
+    # pipeline*/approved*; both skips here are deterministic, before the judge.
     runs-on: [self-hosted, rpi]
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
       - id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           ACTOR="${{ github.event.comment.user.login || github.event.sender.login }}"
           if [ "$ACTOR" = "github-actions[bot]" ]; then echo run=false >> "$GITHUB_OUTPUT"; exit 0; fi
 
           BODY="${{ github.event.comment.body || github.event.issue.body }}"
           LABEL="${{ github.event.label.name }}"
+
+          case "$BODY" in *"<!-- pi-driver -->"*) echo run=false >> "$GITHUB_OUTPUT"; exit 0;; esac
+          if [ -n "$LABEL" ] && [[ "$LABEL" != pipeline* && "$LABEL" != approved* ]]; then
+            echo run=false >> "$GITHUB_OUTPUT"; exit 0
+          fi
 
           if [[ "$BODY" == *@pi* || "$BODY" == */pipeline* ]] \
              || [[ "$LABEL" == pipeline* || "$LABEL" == approved* ]]; then
@@ -62,7 +68,6 @@ jobs:
         # pi is globally installed on this runner host (~/.local/bin, PATH set in
         # the runner user-service) and uses the host's local auth — no secrets.
         env:
-          GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
           REPO: ${{ github.repository }}
         run: |
@@ -101,6 +106,8 @@ jobs:
 
           Rules: no secrets in diffs; <=300-line PRs (split issues instead);
           if a test must change to make code pass, stop and say why in a comment.
+          Append the marker "<!-- pi-driver -->" at the end of every issue comment
+          you post (loop safety: the workflow skips comments carrying it).
           EOF
 
           pi --session-dir "$HOME/.agents/pipeline-sessions" --session-id "pi-issue-$ISSUE" --print "$(cat /tmp/driver-prompt.md)"

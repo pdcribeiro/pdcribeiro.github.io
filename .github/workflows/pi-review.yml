@@ -28,9 +28,7 @@ jobs:
           node-version: 22
 
       - name: Adversarial review (read-only tools)
-        # pi host-local auth; no GitHub secrets needed on self-hosted runner
-        env:
-          GH_TOKEN: ${{ github.token }}
+        # gh/pi use the runner host's local auth; no GitHub secrets needed
         run: |
           BASE_SHA=${{ github.event.pull_request.base.sha }}
           HEAD_SHA=$(git rev-parse HEAD)
