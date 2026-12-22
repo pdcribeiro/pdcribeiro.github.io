@@ -1,73 +1,119 @@
 # notes-video-dw
 
-One-click Instagram video grab: bookmarklet on an IG post → local daemon downloads the video,
-renames it via a small local LLM, and appends a templated entry to an Obsidian note.
-Per-IG-user mapping: handle → display name → video folder + note file.
+One-click Instagram video grab for Obsidian — rope database of aerial tricks and sequences.
+Two-phase workflow, local LLM naming via pi. While viewing an IG post, click a bookmarklet:
+the video is downloaded into a review folder. Later the user reviews the videos (player,
+deletes rejects), then a command processes all staged videos in one batch LLM call (rename
+with date+name, move to the user's folder, insert the note entry sorted newest first).
 
 Lives inside the `toolbox` repo (deployed Pages site) but is **not** a web tool: nothing here is
 served. Keep it a plain Python 3 tool; do not wire it into `index.html`/service worker.
 
 ## Status
 
-Scaffold only — no `server.py` yet. Docs + config example + note template define the contract.
+`server.py` implemented (~390 lines, stdlib ThreadingHTTPServer + pi subprocess). Two-phase
+per contract below; accepts IG urls (any `p|reel|reels` form, handle optional) and **any
+other video url** (youtube etc. — yt-dlp resolves id/uploader itself).
+
+Verified live (2026-12-22): real youtube e2e (download → one pi batch call →
+`2005-04-24__me_at_the_zoo.mp4` → `jawed.md` with the real youtube url); IG flow tested with
+seeded artifacts (insertion top/mid/bottom/same-day, undated heading year from embed,
+share-link uploader rename, idempotency via note url, staged-copy drop, LLM garbage
+fallback). Machine requirements resolved during tests: yt-dlp 2026.12.12 — the update fixed
+youtube SABR-only streams (#12482) — plus `deno` for the youtube JS challenge solver; both
+installed. NOT verified: a real IG download (browser cookies not yet exercised live).
 
 ## Architecture
 
 ```
 browser tab (IG post) --bookmarklet fetch--> http://127.0.0.1:8765/grab?url=...
-                                                    │  (202 immediately, work in background thread)
-                                                    ▼
-server.py pipeline:  parse URL → resolve user → yt-dlp download → Ollama → rename → append to note
+  │ (202 immediately, download in background thread)
+  ▼
+phase 1: yt-dlp -> downloadRoot/{handle}__{id}.mp4 + .info.json   (no LLM, no note)
+  │  user reviews in a player, deletes rejects
+  ▼
+phase 2 (python3 server.py process):
+  scan downloadRoot -> ONE pi batch call names all -> move to videoRoot/<user>/<date>__<name>.mp4
+  -> insert note entry (descending) -> delete staged files
 ```
 
 - Single file `server.py`, Python 3 stdlib only (`ThreadingHTTPServer`), calls `yt-dlp` CLI and
-  Ollama's HTTP API (`http://127.0.0.1:11434`). No pip dependencies.
+  `pi -p --no-tools --no-session --no-extensions --no-mcp --no-context-files --no-skills
+  --no-prompt-templates --thinking off` for the LLM (no ollama/model setup; pi's own auth).
 - Daemon binds `127.0.0.1` only. Config `config.json` in this directory (gitignored; copy
   `config.example.json`). Log `grab.log` here (gitignored).
-- Bookmarklet uses `fetch(url, {mode:'no-cors'})` and ignores the response; the daemon's reply
-  is opaque anyway (cross-origin). See README for the snippet and browser caveats.
+- Bookmarklet uses `window.open('http://127.0.0.1:8765/grab?...')`: IG's CSP (`connect-src`)
+  blocks `fetch()` even in `no-cors` mode. The daemon's 202 response is a page that closes
+  its own tab.
+- Share links (`instagram.com/p/{id}/`, no handle in URL) resolve `{handle}` from yt-dlp's
+  `uploader_id` after download (daemon) or at process time.
+
+## Live DB facts (2026-12)
+
+- Videos `~/home/media/rope/{user}/` are Syncthing-mirrored into the vault
+  `~/home/notes/media/rope/{user}/`; sequence notes `~/home/notes/rope/reference/sequences/{user}.md`.
+- Naming `{YYYY-MM-DD}__{name}.mp4`, date = IG post date (verified vs og:description; one
+  manual outlier). Prefixes `sequence_`/`tech_`; old undated files are pre-tool artifacts, ignored.
+- Note entry: `## d mmm [yyyy] - title` heading, `> [!tip]- Video` callout with
+  `![[media/rope/{user}/{file}.mp4]]` embed, `/p/{id}` URL, relevant caption lines; `---` HR
+  between entries, newest first.
 
 ## Contract
 
-1. **URL parse**: `instagram.com/{handle}/(p|reel)/{id}` → `(handle, id)`. Reject others with 400.
-2. **User resolve**: `users[handle].name` else `handle`. `name` is sanitized before use as a path
-   segment. Optional per-user `template` (default `"default"`) and `prompt` override.
-3. **Download**: `yt-dlp --cookies-from-browser <cfg> --write-info-json -o "{videoRoot}/{name}/{id}.%(ext)s" <url>`.
-   Keep `{id}.info.json` beside the video: raw description cache, allows re-running the LLM step
-   without re-downloading. Skip download if `{id}.mp4` already exists (idempotent re-grabs).
-4. **LLM**: Ollama `POST /api/generate`, `{"model": cfg.model, "format": "json", "stream": false, "prompt": ...}`.
-   Prompt = fixed output contract + `cfg.prompt` (user's filename/description instructions, or
-   per-user override) + JSON `{handle, name, title, description}`. Expected output:
-   `{"file": "<snake_case>", "relevant": ["<line>", ...]}`.
-   The contract is enforced by the app, not the prompt: validate types, sanitize `file`
-   (lowercase, `[a-z0-9-_]`, max ~80 chars, non-empty), on any failure fall back to
-   `file = id`, `relevant = []`. Never fail the grab because of the LLM.
-5. **Rename**: `{id}.mp4` → `{videoRoot}/{name}/{file}.mp4` (collision → suffix `-2`, `-3`).
-6. **Note**: `{noteRoot}/{name}/{name}.md`. Missing file → create from `templates/{template}.md`
-   (note skeleton). Append one block per video rendered from `templates/{template}.entry.md`
-   (URL, date, title, file name, `{{description}}` = `relevant` lines, empty if none; `{{video_path}}`
-   absolute). Append-only; never rewrite existing content. Missing template → error, no fallback
-   template (user must choose one explicitly).
-7. **Errors**: log to `grab.log` with URL + step; never leave partial files except `{id}.part`
-   (yt-dlp's own temp suffix).
+1. **URL parse**: ig post `instagram.com/[{handle}/](p|reel|reels)/{id}` — handle optional;
+   ANY other http(s) url is a generic video download. Reject the rest with 400.
+2. **Phase 1 (daemon `/grab`)**: 202 immediately; yt-dlp downloads into `downloadRoot`:
+   ig → `{handle}__{id}.mp4`; any other site → `{video id}.mp4`, prefixed `{uploader}__`
+   from `uploader_id` after download (handles may carry `@`; sanitized later for
+   directories). Flags: `--write-info-json --no-overwrites --merge-output-format mp4` +
+   cookies (`cookiesFile` wins over `cookiesFromBrowser`). Already downloaded → no-op.
+3. **Phase 2 (`python3 server.py process`)**: scan `downloadRoot` for all `*.mp4`; handle
+   from filename or info.json `uploader_id` (skipped+logged when unresolvable).
+4. **Batch LLM**: ONE call: `pi -p --no-tools --no-session …` with fix contract + `cfg.prompt`
+   (or per-user override… per video) + JSON `{id, handle, name, ig title, description}` per
+   video. Expected: JSON array `[{"id", "file", "title", "relevant"}]`. Parsing enforced by the
+   app; per-video invalid/missing entry → fallback `file = title = id`, `relevant = []`.
+   **pi failure → abort before moving anything.**
+5. **Per video**: post date = info.json `timestamp` (epoch) → `upload_date` (`YYYYMMDD`,
+   youtube) → ig og `"on Month d, yyyy:"` regex → grab date. Move to
+   `videoRoot/<user>/{date}__{file}.mp4` (collision → `-2`, `-3`).
+   Already-processed check: the post's URL in the user's note → delete staged copy,
+   skip (note is the completion record).
+6. **Note**: `{noteRoot}/{name}.md` — flat, one per user. Missing → `templates/{template}.md`
+   (empty preamble by default). Entry from `templates/{template}.entry.md`
+   (`{{heading_date}}` = `d mmm yyyy`, `{{title}}`, `{{embed}}` = `{embedRoot}/{name}/{file}`,
+   `{{url}}` = `/p/{id}/`, `{{description}}` = relevant lines) inserted in descending
+   post-date position: before the first older section; equal dates directly below the newest
+   same-date entry. Sections split at top-level `## `; dates from
+   `## d mmm [yyyy] - title`, year from the section's `![[…]]` embed filename. Preamble
+   preserved; `---` separators normalized at section boundaries. Missing template → error.
+   `{{url}}`: IG → `/p/{id}/` shortlink (db convention); other sites → `webpage_url`.
+7. **Errors**: log to `grab.log` (url/file + step); failed videos stay staged. Staged
+   `.info.json` deleted after success (vault mirrors videoRoot — keep it clean).
 
 ## Config (`config.example.json`)
 
-`prompt` is free text the user writes to steer filename style and which description parts are
-worth keeping. It is inserted verbatim into the LLM prompt; the JSON contract around it is
-fixed by the app. Keep the example prompt short and concrete — it is the default users copy.
+`prompt` is free text steering filename style and which description parts are kept; inserted
+verbatim into the batch LLM prompt. `model` is gone — pi's own model config is used.
 
 ## Risks / gotchas
 
-- yt-dlp IG extraction breaks periodically (medium × high). Mitigation: pin yt-dlp version in
-  README; `gallery-dl` is the documented fallback. High ROI.
-- IG requires login for most content (high × high) → `cookiesFromBrowser`; fallback already in
-  config: `cookiesFile` (wins when set).
-- Browser may block https→http://127.0.0.1 fetch (Chrome Local Network Access permission prompt).
-  Mitigation: allow for instagram.com; fallback: bookmarklet → `window.open(url)` or a tiny
-  extension. Document, don't pre-build.
-- `yt-dlp` is not installed on this machine yet; no small Ollama model pulled (only
-  `nomic-embed-text`). Both are README setup steps, not code.
+- ig requires login for most content → `cookiesFromBrowser`; `cookiesFile` (wins when set).
+- IG CSP blocks fetch/XHR to localhost from instagram.com (seen 2026-12). `window.open` from a
+  bookmarklet click is allowed; the response page self-closes. If IG ever blocks popups too:
+  fallback is a tiny browser extension hitting the daemon.
+- Note insertion rewrites the whole note file. Concurrent manual edits while `process` runs
+  could be lost (low likelihood, last-write-wins). Acceptable; process is quick after staging.
+- Syncthing mirror lag: embed may be broken until the vault copy lands in
+  `~/home/notes/media/rope/`; self-heals. Don't delete a video from `videoRoot` until the
+  mirror shows it.
+- pi needs a working provider auth; if `pi -p` fails, `process` aborts with staging untouched.
+- **yt-dlp 2026.12.x + deno**: youtube needs the JS challenge solver (`deno`, node not
+  supported) and a current yt-dlp (SABR-only stream fix, #12482). Update the binary
+  (`yt-dlp -U`) before debugging anything else. Current: 2026.12.12 + deno 2.9.9. Standalone
+  macos binary lives at `~/home/bin/yt-dlp_macos`, symlinked as `yt-dlp` in the same dir.
+- `uploader_id`/`timestamp` field names are yt-dlp details; if IG extraction changes them,
+  staged files are skipped with a log (recoverable by renaming manually).
 
 ## Conventions
 
@@ -78,8 +124,11 @@ fixed by the app. Keep the example prompt short and concrete — it is the defau
 
 ## Next steps (new session)
 
-1. `cp config.example.json config.json`, fill real paths.
-2. Implement `server.py` per contract (≈150 lines). Verify: `python3 -m py_compile server.py`,
-   then `curl 'http://127.0.0.1:8765/grab?url=https://www.instagram.com/<handle>/reel/<id>'`.
-3. End-to-end test with one real reel: video renamed, note block appended, log clean.
-4. Install bookmarklet (README), confirm browser allows the localhost fetch.
+1. `config.json` already in place (~/home paths). Add remaining IG handles to `users` as
+   needed; mkdir the download folder if missing.
+2. End-to-end IG test: grab one reel via bookmarklet (real IG download still unverified),
+   review in a player, run `process`, check video + note entry + log clean. Syncthing may
+   lag before embeds resolve.
+3. Bookmarklet installed in the browser(s); allow the localhost permission prompt once.
+4. Non-IG naming: current prompt is rope-specific — add more `users`/prompt entries when
+   processing videos from other accounts/sources.

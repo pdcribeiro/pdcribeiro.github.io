@@ -1,18 +1,14 @@
 {
   "port": 8765,
-  "videoRoot": "/path/to/videos",
-  "noteRoot": "/path/to/vault/IG",
-  "model": "qwen2.5:3b",
+  "downloadRoot": "~/home/media/downloaded",
+  "videoRoot": "~/home/media/rope",
+  "noteRoot": "~/home/notes/rope/reference/sequences",
+  "embedRoot": "media/rope",
   "cookiesFromBrowser": "firefox",
-  "prompt": "Filename: 3-6 lowercase snake_case words naming the topic, no dates, no handle. Relevant: only practical instructions, ingredients, quantities, names of people or places mentioned. Skip hashtags, emojis, calls to follow, music credits.",
+  "prompt": "file: use the performer's own words when the caption names it (drop emojis, hashtags, sale/booking info); rope jargon and shorthand ok (s wrap -> swrap, and -> n); prefix sequence_ for full choreographies, tech_ for technique explanations, nothing for a single trick or climb. title: the same name in readable lowercase words. relevant: only lines with rope technique content (moves, combos, tips, drills); skip hashtags, emojis, calls to follow, event lists, bios.",
   "users": {
-    "somehandle": {
-      "name": "Some Person"
-    },
-    "otherhandle": {
-      "name": "Other Person",
-      "prompt": "Filename: start with the dish name. Relevant: ingredients and steps only.",
-      "template": "recipes"
-    }
+    "alexjamesallan": {"name": "alex"},
+    "danaaugustinaerial": {"name": "dana"},
+    "perfuratrix": {"name": "perfuratrix"}
   }
 }
