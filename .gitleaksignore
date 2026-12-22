@@ -1,0 +1,2 @@
+# false positive: Supabase publishable/anon key — meant to be public in client code
+5798fc09722e72fe3d926761cd02cfadb57e64d5:tricks/db.js:generic-api-key:4
