@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#12160f" />
+    <title>plants</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg: #12160f;
+            --bg-raise: #182016;
+            --line: #2c3a2e;
+            --ink: #e8efe6;
+            --ink-dim: #9fb09d;
+            --leaf: #7fb069;
+        }
+
+        html {
+            background: var(--bg);
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: system-ui, sans-serif;
+            color: var(--ink);
+        }
+
+        header {
+            padding: max(1rem, env(safe-area-inset-top)) 1rem 0.5rem;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            margin: 0;
+            font-weight: 650;
+        }
+
+        header p {
+            margin: 0.25rem 0 0;
+            color: var(--ink-dim);
+            font-size: 0.9rem;
+        }
+
+        main {
+            max-width: 32rem;
+            margin: 0 auto;
+            padding: 1rem;
+        }
+
+        .plant-list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .empty-card {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: var(--bg-raise);
+            padding: 2rem 1rem;
+            text-align: center;
+        }
+
+        .empty-card strong {
+            display: block;
+            font-size: 1.05rem;
+            margin-bottom: 0.35rem;
+        }
+
+        .empty-card span {
+            color: var(--ink-dim);
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+
+<body>
+</body>
+
+<script type="module">
+    import { runningOn } from '/lib/infra/environment.js'
+    import van, { injectTagsIntoWindow, renderAfterLoad } from '/lib/ui/web/van-wrapper.js'
+    import { APP_VERSION } from './plants.js'
+
+    injectTagsIntoWindow()
+    renderAfterLoad(app)
+    console.debug('[plants]', { version: APP_VERSION })
+
+    // install app + offline; scope = /plants/ (script-relative)
+    if ('serviceWorker' in navigator && !runningOn.localhost()) {
+        navigator.serviceWorker.register('sw.js')
+    }
+
+    function app() {
+        return main(
+            header(
+                h1('plants'),
+                p('water reminders, offline'),
+            ),
+            section({ class: 'empty-card', ariaLabel: 'no plants yet' },
+                strong('no plants yet'),
+                span('add plants in the next update'),
+            ),
+        )
+    }
+</script>
+
+</html>
