@@ -91,6 +91,9 @@
     import van, { injectTagsIntoWindow, renderAfterLoad } from '/lib/ui/web/van-wrapper.js'
     import { APP_VERSION } from './plants.js'
 
+    // not in van-wrapper's TAGS_TO_INJECT — bind explicitly
+    const strong = van.tags.strong
+
     injectTagsIntoWindow()
     renderAfterLoad(app)
     console.debug('[plants]', { version: APP_VERSION })

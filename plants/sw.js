@@ -2,7 +2,7 @@
 // rules: nav = network-first (self-healing updates), assets = cache-first + bg revalidate.
 // UPDATE RULE: bump VERSION on every change to SHELL-listed files (runbook: plan/runbook.md)
 
-const VERSION = 'plants-v1.0.0-m1'
+const VERSION = 'plants-v1.0.0-m1.1'
 
 // './' = scope-relative app files; site-root paths for shared repo libs
 const SHELL = [
