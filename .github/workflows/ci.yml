@@ -30,7 +30,7 @@ jobs:
         run: |
           find "$PWD" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
           git init -q .
-          git remote add origin "git@github.com:${{ github.repository }}.git"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           # Fetch exactly the ref that triggered this run (refs/heads/... for push,
           # refs/pull/N/merge for PR events). A bare "git fetch + checkout FETCH_HEAD"
           # resolves to the alphabetically-first branch head, not this event's ref.
@@ -38,3 +38,6 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: secret-scan (preinstalled gitleaks binary)
         run: gitleaks detect --redact -v --no-banner
+      # checkout via HTTPS + event token: runner SSH key was rotated out of GitHub
+      # (pushes + CI fetches got Permission denied (publickey)); github.token is
+      # auto-masked in logs. revert to SSH whenever a repo deploy key exists again.
