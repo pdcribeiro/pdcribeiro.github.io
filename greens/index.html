@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>greens</title>
+    <style>
+        :root {
+            --fg: #111;
+            --bg: #fff;
+            --sel: #111;
+            --sel-fg: #fff;
+            --line: #ccc;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --fg: #eee;
+                --bg: #111;
+                --sel: #eee;
+                --sel-fg: #111;
+                --line: #444;
+            }
+        }
+
+        body {
+            margin: 0 auto;
+            padding: 1rem;
+            max-width: 32rem;
+            font: 16px/1.5 system-ui, sans-serif;
+            color: var(--fg);
+            background: var(--bg);
+        }
+
+        button {
+            font: inherit;
+            color: inherit;
+            background: none;
+            border: 1px solid var(--line);
+            border-radius: 0.5rem;
+            padding: 0.25rem 0.6rem;
+            cursor: pointer;
+        }
+
+        button[aria-pressed="true"] {
+            background: var(--sel);
+            border-color: var(--sel);
+            color: var(--sel-fg);
+        }
+
+        #months {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 0.25rem;
+            margin: 0.5rem 0 1rem;
+        }
+
+        #months button {
+            padding: 0.25rem 0.2rem;
+            font-size: 0.85rem;
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: grid;
+            gap: 0.25rem;
+        }
+
+        ul button {
+            width: 100%;
+            text-align: left;
+        }
+
+        ul img {
+            display: block;
+            width: 100%;
+            max-width: 16rem;
+            margin-top: 0.5rem;
+            border-radius: 0.5rem;
+        }
+
+        .msg {
+            opacity: 0.6;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="types"></div>
+    <div id="months"></div>
+    <ul id="list"></ul>
+
+    <script>
+        const TYPES = { fruit: 'fruit', veggie: 'veggies' }
+        const MONTHS = [...Array(12).keys()].map(i =>
+            new Date(2000, i, 1).toLocaleDateString('default', { month: 'short' }))
+
+        // "5-2,7" => {4, 5, 6} (month 5 lasting 2 months, month 7)
+        function parseMonths(spec) {
+            const months = new Set()
+            for (const token of spec.split(',')) {
+                const [start, count = 1] = token.split('-').map(Number)
+                for (let i = 0; i < count; i++) months.add((start - 1 + i) % 12)
+            }
+            return months
+        }
+
+        const state = { type: 'fruit', month: new Date().getMonth(), open: null }
+        const types = document.getElementById('types')
+        const months = document.getElementById('months')
+        const list = document.getElementById('list')
+
+        let greens = []
+
+        function chip(label, pressed, onclick) {
+            const b = document.createElement('button')
+            b.textContent = label
+            b.setAttribute('aria-pressed', pressed)
+            b.onclick = onclick
+            return b
+        }
+
+        function render() {
+            types.replaceChildren(...Object.entries(TYPES).map(([type, label]) =>
+                chip(label, type === state.type, () => { state.type = type; state.open = null; render() })))
+
+            months.replaceChildren(...MONTHS.map((label, i) =>
+                chip(label, i === state.month, () => { state.month = i; state.open = null; render() })))
+
+            const items = greens.filter(g => g.type === state.type && g.inSeason.has(state.month))
+            if (!items.length) {
+                const li = document.createElement('li')
+                li.className = 'msg'
+                li.textContent = 'nothing in season'
+                list.replaceChildren(li)
+                return
+            }
+
+            list.replaceChildren(...items.map(g => {
+                const li = document.createElement('li')
+                li.append(chip(g.name, false, () => {
+                    state.open = state.open === g.id ? null : g.id
+                    render()
+                }))
+                if (state.open === g.id) {
+                    const img = document.createElement('img')
+                    img.src = g.pictureUrl
+                    img.alt = g.name
+                    img.loading = 'lazy'
+                    li.append(img)
+                }
+                return li
+            }))
+        }
+
+        fetch('./greens.json')
+            .then(r => r.json())
+            .then(data => {
+                greens = data.map(g => ({ ...g, inSeason: parseMonths(g.months) }))
+                render()
+            })
+            .catch(() => {
+                list.innerHTML = '<li class="msg">could not load greens.json — open this page over http, not file://</li>'
+            })
+    </script>
+</body>
+
+</html>
